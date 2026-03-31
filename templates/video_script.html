@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block title %}新闻文案 - 世界杯视频文案{% endblock %}
+
+{% block styles %}
+<style>
+    .video-script-container {
+        max-width: 900px;
+        margin: 30px auto;
+        padding: 30px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+    
+    .script-header {
+        text-align: center;
+        margin-bottom: 40px;
+        padding-bottom: 20px;
+        border-bottom: 3px solid #f39c12;
+    }
+    
+    .script-title {
+        font-size: 32px;
+        color: #2c3e50;
+        margin-bottom: 15px;
+        font-weight: bold;
+    }
+    
+    .script-update-time {
+        font-size: 16px;
+        color: #7f8c8d;
+        background: #ecf0f1;
+        display: inline-block;
+        padding: 8px 20px;
+        border-radius: 20px;
+        margin-top: 10px;
+    }
+    
+    .script-content {
+        font-size: 16px;
+        line-height: 2;
+        color: #34495e;
+        white-space: pre-wrap;
+        text-align: justify;
+    }
+    
+    .script-section {
+        margin: 30px 0;
+        padding: 20px;
+        background: #f8f9fa;
+        border-left: 4px solid #3498db;
+        border-radius: 4px;
+    }
+    
+    .script-divider {
+        text-align: center;
+        color: #95a5a6;
+        margin: 20px 0;
+        font-size: 14px;
+    }
+    
+    .refresh-btn {
+        display: block;
+        margin: 30px auto;
+        padding: 12px 40px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 25px;
+        font-size: 16px;
+        cursor: pointer;
+        transition: all 0.3s;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    .refresh-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+    }
+    
+    .refresh-btn:disabled {
+        background: #bdc3c7;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: #95a5a6;
+    }
+    
+    .empty-state i {
+        font-size: 80px;
+        margin-bottom: 20px;
+        color: #bdc3c7;
+    }
+    
+    .empty-state p {
+        font-size: 18px;
+        margin-bottom: 20px;
+    }
+    
+    @media (max-width: 768px) {
+        .video-script-container {
+            margin: 15px;
+            padding: 20px;
+        }
+        
+        .script-title {
+            font-size: 24px;
+        }
+        
+        .script-content {
+            font-size: 15px;
+            line-height: 1.8;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="video-script-container">
+    <div class="script-header">
+        <h1 class="script-title">
+            <i class="fas fa-file-video" style="color: #f39c12;"></i>
+            新闻文案
+        </h1>
+        <p style="font-size: 18px; color: #7f8c8d; margin: 15px 0;">
+            每日 18 点准时刷新 | 爆款视频文案风格 | 只汇总当天世界杯热点
+        </p>
+        {% if script_data and script_data.get('update_time') %}
+        <div class="script-update-time">
+            <i class="fas fa-clock"></i>
+            最后刷新：{{ script_data.update_time }}
+        </div>
+        {% endif %}
+    </div>
+    
+    {% if script_data and script_data.get('script') %}
+    <div class="script-content">
+        {{ script_data.script | replace('\n', '<br>') | safe }}
+    </div>
+    
+    <button class="refresh-btn" onclick="refreshScript()" id="refreshBtn">
+        <i class="fas fa-sync-alt"></i>
+        手动刷新文案
+    </button>
+    {% else %}
+    <div class="empty-state">
+        <i class="fas fa-newspaper"></i>
+        <p>暂无文案</p>
+        <p style="font-size: 14px; color: #bdc3c7;">
+            今日暂无世界杯相关新闻，或文案尚未生成<br>
+            文案将于每日 18:00 自动刷新
+        </p>
+        <button class="refresh-btn" onclick="refreshScript()" id="refreshBtn" style="margin-top: 20px;">
+            <i class="fas fa-sync-alt"></i>
+            立即生成文案
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function refreshScript() {
+    const btn = document.getElementById('refreshBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 生成中...';
+    
+    fetch('/api/video-script/generate')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('文案生成成功！页面将刷新。');
+                window.location.reload();
+            } else {
+                alert('生成失败：' + data.message);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sync-alt"></i> 手动刷新文案';
+            }
+        })
+        .catch(error => {
+            alert('生成失败：' + error);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-sync-alt"></i> 手动刷新文案';
+        });
+}
+
+// 自动刷新：如果是 18 点后且文案是昨天的，自动刷新
+window.addEventListener('load', function() {
+    const now = new Date();
+    const hour = now.getHours();
+    
+    if (hour >= 18) {
+        const lastUpdate = "{{ script_data.update_time if script_data else '' }}";
+        if (lastUpdate) {
+            const updateDate = new Date(lastUpdate);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            
+            if (updateDate < today) {
+                // 文案是昨天的，自动刷新
+                refreshScript();
+            }
+        }
+    }
+});
+</script>
+{% endblock %}

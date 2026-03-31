@@ -1,0 +1,1241 @@
+{% extends "base.html" %}
+
+{% block title %}足球体彩预测 - 2026世界杯{% endblock %}
+
+{% block content %}
+<div class="container" id="mainContainer">
+    <div class="predictions-header">
+        <h1>⚽ 足球体彩预测</h1>
+        <p class="subtitle">基于8大维度智能分析 | <span id="autoRefreshStatus">每5分钟自动刷新</span></p>
+        <p class="update-time">预测日期: {{ update_time }} ({{ current_weekday }}) <span id="lastUpdateTime"></span></p>
+        {% if data_source == 'mock' %}
+        <div class="data-source-warning">
+            ⚠️ 当前显示模拟数据（体彩官网无法访问）
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="one-click-section">
+        <h3>🚀 一键爬取与分析</h3>
+        <p class="one-click-hint">点击按钮自动执行：爬取体彩数据 → 存入Excel → 分析所有比赛 → 展示预测</p>
+        <button id="oneClickBtn" class="btn-one-click">🚀 立即执行全部流程</button>
+        <div id="oneClickResult" class="one-click-result"></div>
+    </div>
+
+    {% if historical_predictions %}
+    <div class="history-section">
+        <div class="history-header">
+            <h2>📋 历史预测记录</h2>
+            <button id="updateResultsBtn" class="btn-update-results">🔄 更新历史预测结果</button>
+        </div>
+        <div id="updateResultsResult" class="update-results-result"></div>
+        <table class="history-table">
+            <thead>
+                <tr>
+                    <th>场次</th>
+                    <th>时间</th>
+                    <th>主队</th>
+                    <th>客队</th>
+                    <th>联赛</th>
+                    <th>预测结果</th>
+                    <th>全场比分</th>
+                    <th>总进球数</th>
+                    <th>红黑</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pred in historical_predictions %}
+                <tr>
+                    <td>{{ pred.match_num }}</td>
+                    <td>{{ pred.time }}</td>
+                    <td>{{ pred.home_team }}</td>
+                    <td>{{ pred.away_team }}</td>
+                    <td>{{ pred.league }}</td>
+                    <td>{{ pred.prediction }}</td>
+                    <td>{{ pred.final_score }}</td>
+                    <td>{{ pred.total_goals if pred.total_goals is not none else '' }}</td>
+                    <td>
+                        {% if pred.红黑 == '正确' %}
+                        <span class="result-red">红</span>
+                        {% elif pred.红黑 == '错误' %}
+                        <span class="result-black">黑</span>
+                        {% else %}
+                        <span class="result-pending"></span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if top_prediction %}
+    <div class="top-prediction-card">
+        <div class="top-badge">🏆 今日最稳推荐</div>
+        <div class="match-info">
+            <span class="match-num">{{ top_prediction.match_num }}</span>
+            <span class="match-datetime">{{ top_prediction.date }} {{ top_prediction.time }}</span>
+            <span class="match-league">{{ top_prediction.league }}</span>
+        </div>
+        <div class="teams">
+            <span class="home-team">{{ top_prediction.home_team }}</span>
+            <span class="vs">VS</span>
+            <span class="away-team">{{ top_prediction.away_team }}</span>
+        </div>
+        <div class="prediction-result">
+            <div class="prediction-ball">
+                <span class="ball-label">进球数预测</span>
+                <span class="ball-value">{{ top_prediction.analysis.prediction }}</span>
+            </div>
+            <div class="confidence">
+                <span class="confidence-label">把握度</span>
+                <span class="confidence-value">{{ top_prediction.analysis.confidence }}%</span>
+            </div>
+        </div>
+        <div class="recommendation">
+            {{ top_prediction.analysis.recommendation }}
+        </div>
+        <button class="analysis-btn" onclick="showAnalysis('top')">
+            <i class="fas fa-chart-bar"></i> 查看分析理由
+        </button>
+        <div id="top-analysis-modal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h3>📊 {{ top_prediction.home_team }} vs {{ top_prediction.away_team }} 深度分析</h3>
+                <div class="analysis-body">
+                    {{ top_prediction.analysis.analysis_text|safe }}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="all-matches">
+        <h2>📋 今日所有赛事分析</h2>
+        {% if predictions and predictions|length > 0 %}
+        <div class="matches-grid">
+            {% for pred in predictions %}
+            <div class="match-card {% if pred.analysis and pred.analysis.rank == 1 %}rank-first{% endif %}">
+                {% if pred.analysis and pred.analysis.rank == 1 %}
+                <div class="rank-badge">最稳</div>
+                {% elif pred.analysis and pred.analysis.rank == 2 %}
+                <div class="rank-badge rank-2">次稳</div>
+                {% endif %}
+
+                <div class="match-header">
+                    <span class="match-num">{{ pred.match_num }}</span>
+                    <span class="match-datetime">{{ pred.time }}</span>
+                    <span class="match-league">{{ pred.league }}</span>
+                </div>
+
+                <div class="teams">
+                    <span class="home-team">{{ pred.home_team }}</span>
+                    <span class="vs">VS</span>
+                    <span class="away-team">{{ pred.away_team }}</span>
+                </div>
+
+                {% if pred.analysis %}
+                <div class="prediction-row">
+                    <span class="prediction-label">预测:</span>
+                    <span class="prediction-value">{{ pred.analysis.prediction }}</span>
+                    <span class="confidence-badge">{{ pred.analysis.confidence }}%</span>
+                </div>
+
+                <div class="dimension-scores">
+                    <div class="dimension-title">8维分析得分</div>
+                    <div class="scores-grid">
+                        <div class="score-item">
+                            <span class="score-name">进攻</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['进攻能力'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">防守</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['防守能力'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">xG</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['预期进球'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">交锋</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['交锋历史'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">状态</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['近期状态'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">战意</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['战意因素'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">风格</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['联赛风格'] }}</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-name">阵容</span>
+                            <span class="score-value">{{ pred.analysis.dimension_scores['阵容完整'] }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="analysis-btn-small" onclick="showAnalysis('{{ pred.id }}')">
+                    <i class="fas fa-lightbulb"></i> 分析理由
+                </button>
+
+                <div class="match-details">
+                    <div class="detail-title">分析要点</div>
+                    {% for detail in pred.analysis.details %}
+                    <div class="detail-item">{{ detail }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="weather-info">
+                    <span>🌤️ 天气: {{ pred.analysis.weather }}</span>
+                    <span>📊 总得分: {{ pred.analysis.total_score }}</span>
+                </div>
+
+                <div id="modal-{{ pred.id }}" class="modal">
+                    <div class="modal-content">
+                        <span class="close" onclick="closeAnalysis('{{ pred.id }}')">&times;</span>
+                        <h3>📊 {{ pred.home_team }} vs {{ pred.away_team }} 深度分析</h3>
+                        <div class="analysis-body">
+                            {{ pred.analysis.analysis_text|safe }}
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="prediction-row">
+                    <span class="prediction-label">状态:</span>
+                    <span class="prediction-value">待分析</span>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="no-matches">
+            <h3>⚽ 今日暂无竞彩足球比赛</h3>
+            <p>体彩官网今日未发布新的足球竞彩赛事</p>
+            <p>请明日再来查看最新预测</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="analysis-dimensions">
+        <h2>📊 8大分析维度说明</h2>
+        <div class="dimensions-grid">
+            <div class="dimension-card">
+                <h3>一、球队进攻能力</h3>
+                <p>场均进球、主客场差异、近6/10场走势、射门数、xG、定位球效率</p>
+            </div>
+            <div class="dimension-card">
+                <h3>二、球队防守能力</h3>
+                <p>场均失球、近失球走势、零封率、被射门数、xGA、伤停情况</p>
+            </div>
+            <div class="dimension-card">
+                <h3>三、攻防风格与战术</h3>
+                <p>控球率、比赛节奏、打法类型、联赛风格、主教练战术偏好</p>
+            </div>
+            <div class="dimension-card">
+                <h3>四、交锋历史H2H</h3>
+                <p>近6次交锋总进球、大小球率、常见比分、德比恩怨局</p>
+            </div>
+            <div class="dimension-card">
+                <h3>五、战意与赛程</h3>
+                <p>争冠/保级/晋级关键战、一周双赛体能、留力情况</p>
+            </div>
+            <div class="dimension-card">
+                <h3>六、伤病与停赛</h3>
+                <p>前锋/后卫/门将/中场缺阵、红黄牌停赛影响</p>
+            </div>
+            <div class="dimension-card">
+                <h3>七、盘口与市场数据</h3>
+                <p>大小球盘口、盘口走势、投注热度、机构赔付</p>
+            </div>
+            <div class="dimension-card">
+                <h3>八、客观外部因素</h3>
+                <p>天气、场地、主客场海拔、裁判尺度</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function showAnalysis(id) {
+    if (id === 'top') {
+        document.getElementById('top-analysis-modal').style.display = 'block';
+    } else {
+        document.getElementById('modal-' + id).style.display = 'block';
+    }
+}
+
+function closeAnalysis(id) {
+    if (id === 'top') {
+        document.getElementById('top-analysis-modal').style.display = 'none';
+    } else {
+        document.getElementById('modal-' + id).style.display = 'none';
+    }
+}
+
+window.onclick = function(event) {
+    var modals = document.getElementsByClassName('modal');
+    for (var i = 0; i < modals.length; i++) {
+        if (event.target == modals[i]) {
+            modals[i].style.display = 'none';
+        }
+    }
+}
+
+document.getElementById('oneClickBtn').addEventListener('click', function() {
+    var btn = document.getElementById('oneClickBtn');
+    var resultDiv = document.getElementById('oneClickResult');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ 执行中...';
+    resultDiv.innerHTML = '<p style="text-align:center;">🚀 正在执行全部流程，请稍候...</p>';
+
+    function updateStatus(msg, type) {
+        resultDiv.innerHTML = '<div class="' + type + '-msg"><p>' + msg + '</p></div>';
+    }
+
+    function showFinalResult(data) {
+        var html = '<h4>✅ 执行完成！</h4>';
+
+        if (data.scrape && data.scrape.success) {
+            html += '<p>📥 爬取: ' + data.scrape.message + '</p>';
+        } else if (data.scrape) {
+            html += '<p>⚠️ 爬取: ' + data.scrape.error + '</p>';
+        }
+
+        if (data.analyze) {
+            html += '<p>📊 分析: ' + data.analyze.message + '</p>';
+        }
+
+        if (data.top_prediction && data.top_prediction.analysis) {
+            var top = data.top_prediction;
+            html += '<div class="top-pred-result">';
+            html += '<h5>🏆 最高把握度推荐</h5>';
+            html += '<p><strong>' + top.home_team + ' vs ' + top.away_team + '</strong></p>';
+            html += '<p>编号: ' + top.match_num + ' (' + top.league + ')</p>';
+            html += '<p>预测: <strong>' + top.analysis.prediction + '</strong></p>';
+            html += '<p>把握度: <strong>' + top.analysis.confidence + '%</strong></p>';
+            html += '</div>';
+        }
+
+        if (data.all_results && data.all_results.length > 0) {
+            html += '<h5>所有分析结果:</h5>';
+            html += '<table class="batch-results-table"><thead><tr>';
+            html += '<th>编号</th><th>主队</th><th>客队</th><th>联赛</th><th>预测</th><th>把握度</th>';
+            html += '</tr></thead><tbody>';
+            data.all_results.forEach(function(r) {
+                var cls = r.analysis.confidence >= 85 ? 'high' : 'low';
+                html += '<tr class="' + cls + '">';
+                html += '<td>' + r.match_num + '</td>';
+                html += '<td>' + r.home_team + '</td>';
+                html += '<td>' + r.away_team + '</td>';
+                html += '<td>' + r.league + '</td>';
+                html += '<td>' + r.analysis.prediction + '</td>';
+                html += '<td>' + r.analysis.confidence + '%</td>';
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+        }
+
+        html += '<button onclick="location.reload()" class="btn-refresh">🔄 刷新页面查看最新结果</button>';
+
+        resultDiv.innerHTML = html;
+        btn.disabled = false;
+        btn.textContent = '🚀 立即执行全部流程';
+    }
+
+    fetch('/api/one-click-process')
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showFinalResult(data);
+            } else {
+                updateStatus('❌ 执行失败: ' + (data.error || '未知错误'), 'error');
+                btn.disabled = false;
+                btn.textContent = '🚀 立即执行全部流程';
+            }
+        })
+        .catch(err => {
+            updateStatus('❌ 请求失败: ' + err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = '🚀 立即执行全部流程';
+        });
+});
+
+let autoRefreshInterval = null;
+let lastUpdateTime = null;
+
+function autoRefreshPredictions() {
+    var statusEl = document.getElementById('autoRefreshStatus');
+    var lastUpdateEl = document.getElementById('lastUpdateTime');
+
+    if (statusEl) {
+        statusEl.innerHTML = '⏳ 正在刷新...';
+    }
+
+    fetch('/api/refresh-predictions')
+        .then(r => r.json())
+        .then(data => {
+            if (data.success && data.predictions && data.predictions.length > 0) {
+                var html = '';
+                data.predictions.forEach(function(pred) {
+                    var confidenceClass = pred.confidence >= 85 ? 'high' : 'low';
+
+                    var actualGoalsHtml = '<span class="result-pending">待比赛</span>';
+                    if (pred.actual_goals !== null && pred.actual_goals !== undefined) {
+                        actualGoalsHtml = '<span class="actual-goals">' + pred.actual_goals + '球</span>';
+                    }
+
+                    var resultHtml = '<span class="result-pending">-</span>';
+                    if (pred.status === 'correct') {
+                        resultHtml = '<span class="result-red">红</span>';
+                    } else if (pred.status === 'incorrect') {
+                        resultHtml = '<span class="result-black">黑</span>';
+                    }
+
+                    html += '<tr class="' + confidenceClass + '">';
+                    html += '<td>' + pred.match_num + '</td>';
+                    html += '<td>' + (pred.match_time || '-') + '</td>';
+                    html += '<td>' + pred.home_team + '</td>';
+                    html += '<td>' + pred.away_team + '</td>';
+                    html += '<td>' + pred.league + '</td>';
+                    html += '<td>' + (pred.prediction || '待分析') + '</td>';
+                    html += '<td>' + (pred.final_score || '') + '</td>';
+                    html += '<td>' + (pred.total_goals || '') + '</td>';
+                    
+                    var resultHtml = '<span class="result-pending"></span>';
+                    if (pred.红黑 === '正确') {
+                        resultHtml = '<span class="result-red">红</span>';
+                    } else if (pred.红黑 === '错误') {
+                        resultHtml = '<span class="result-black">黑</span>';
+                    }
+                    html += '<td>' + resultHtml + '</td>';
+                    html += '</tr>';
+                    
+                    
+                });
+
+                var tableBody = document.querySelector('.history-table tbody');
+                if (tableBody) {
+                    tableBody.innerHTML = html;
+                }
+            }
+
+            if (statusEl) {
+                statusEl.textContent = '每5分钟自动刷新';
+            }
+            lastUpdateTime = new Date();
+            if (lastUpdateEl) {
+                lastUpdateEl.textContent = ' | 最后刷新: ' + lastUpdateTime.toLocaleTimeString();
+            }
+        })
+        .catch(function(err) {
+            if (statusEl) {
+                statusEl.textContent = '刷新失败';
+            }
+        });
+}
+
+function startAutoRefresh() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+    }
+    autoRefreshInterval = setInterval(autoRefreshPredictions, 5 * 60 * 1000);
+    autoRefreshPredictions();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    startAutoRefresh();
+    
+    // 更新历史预测结果按钮点击事件
+    var updateResultsBtn = document.getElementById('updateResultsBtn');
+    if (updateResultsBtn) {
+        updateResultsBtn.addEventListener('click', function() {
+            var btn = updateResultsBtn;
+            var resultDiv = document.getElementById('updateResultsResult');
+
+            btn.disabled = true;
+            btn.textContent = '⏳ 更新中...';
+            resultDiv.innerHTML = '<p style="text-align:center;">🔄 正在更新历史预测结果，请稍候...</p>';
+
+            function updateStatus(msg, type) {
+                resultDiv.innerHTML = '<div class="' + type + '-msg"><p>' + msg + '</p></div>';
+            }
+
+            fetch('/api/update-results')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        var result = data.result;
+                        if (result.updated > 0) {
+                            updateStatus('✅ 成功更新 ' + result.updated + ' 场比赛结果', 'success');
+                            // 刷新页面以显示更新后的结果
+                            setTimeout(function() {
+                                location.reload();
+                            }, 2000);
+                        } else {
+                            updateStatus('ℹ️ ' + result.message, 'info');
+                            btn.disabled = false;
+                            btn.textContent = '🔄 更新历史预测结果';
+                        }
+                    } else {
+                        updateStatus('❌ 更新失败: ' + (data.error || '未知错误'), 'error');
+                        btn.disabled = false;
+                        btn.textContent = '🔄 更新历史预测结果';
+                    }
+                })
+                .catch(err => {
+                    updateStatus('❌ 请求失败: ' + err.message, 'error');
+                    btn.disabled = false;
+                    btn.textContent = '🔄 更新历史预测结果';
+                });
+        });
+    }
+});
+</script>
+
+<style>
+.analysis-btn {
+    display: block;
+    width: 100%;
+    margin-top: 20px;
+    padding: 12px 24px;
+    background: linear-gradient(135deg, #1b5e20, #2e7d32);
+    color: white;
+    border: none;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.3s;
+}
+
+.analysis-btn:hover {
+    background: linear-gradient(135deg, #ffc107, #ff9800);
+    color: #333;
+}
+
+.analysis-btn-small {
+    display: block;
+    width: 100%;
+    margin-bottom: 15px;
+    padding: 8px 16px;
+    background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+    color: #1b5e20;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all 0.3s;
+}
+
+.analysis-btn-small:hover {
+    background: linear-gradient(135deg, #1b5e20, #2e7d32);
+    color: white;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0,0,0,0.6);
+    overflow: auto;
+}
+
+.modal-content {
+    background-color: #fefefe;
+    margin: 5% auto;
+    padding: 30px;
+    border-radius: 15px;
+    width: 90%;
+    max-width: 700px;
+    position: relative;
+    box-shadow: 0 10px 50px rgba(0,0,0,0.3);
+    animation: modalSlide 0.3s;
+}
+
+@keyframes modalSlide {
+    from { transform: translateY(-50px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.modal-content .close {
+    position: absolute;
+    top: 15px;
+    right: 25px;
+    font-size: 32px;
+    font-weight: bold;
+    color: #999;
+    cursor: pointer;
+    transition: color 0.3s;
+}
+
+.modal-content .close:hover {
+    color: #d32f2f;
+}
+
+.modal-content h3 {
+    color: #1b5e20;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 2px solid #ffc107;
+}
+
+.analysis-body {
+    font-size: 1rem;
+    line-height: 1.8;
+    color: #333;
+}
+
+.analysis-body h4 {
+    color: #1b5e20;
+    font-size: 1.2rem;
+    margin: 20px 0 10px;
+}
+
+.analysis-body h5 {
+    color: #2e7d32;
+    font-size: 1.05rem;
+    margin: 15px 0 8px;
+    padding-left: 10px;
+    border-left: 3px solid #ffc107;
+}
+
+.analysis-body p {
+    margin-bottom: 10px;
+    text-align: justify;
+}
+
+.analysis-body strong {
+    color: #d32f2f;
+}
+
+.accuracy-stats-section {
+    background: linear-gradient(135deg, #fff8e1, #ffecb3);
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.accuracy-stats-section h2 {
+    color: #e65100;
+    margin-bottom: 20px;
+    font-size: 1.5rem;
+}
+
+.accuracy-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.accuracy-card {
+    background: white;
+    border-radius: 12px;
+    padding: 15px 20px;
+    min-width: 150px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border-left: 4px solid #ffc107;
+}
+
+.accuracy-card.high {
+    border-left-color: #4caf50;
+}
+
+.accuracy-card.medium {
+    border-left-color: #ff9800;
+}
+
+.accuracy-card.low {
+    border-left-color: #f44336;
+}
+
+.accuracy-month {
+    font-size: 0.9rem;
+    color: #666;
+    margin-bottom: 5px;
+}
+
+.accuracy-rate {
+    font-size: 2rem;
+    font-weight: bold;
+    color: #1b5e20;
+}
+
+.accuracy-card.high .accuracy-rate {
+    color: #4caf50;
+}
+
+.accuracy-card.medium .accuracy-rate {
+    color: #ff9800;
+}
+
+.accuracy-card.low .accuracy-rate {
+    color: #f44336;
+}
+
+.accuracy-detail {
+    display: flex;
+    justify-content: space-around;
+    font-size: 0.8rem;
+    color: #888;
+    margin-top: 8px;
+}
+
+.overall-accuracy {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 1.2rem;
+    color: #333;
+}
+
+.overall-accuracy strong {
+    color: #1b5e20;
+    font-size: 1.5rem;
+}
+
+.yesterday-results-section {
+    background: white;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.yesterday-results-section h2 {
+    color: #1565c0;
+    margin-bottom: 20px;
+    font-size: 1.5rem;
+}
+
+.results-table, .history-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+.results-table th, .history-table th {
+    background: #f5f5f5;
+    padding: 12px 8px;
+    text-align: left;
+    font-weight: 600;
+    color: #333;
+    border-bottom: 2px solid #ddd;
+}
+
+.results-table td, .history-table td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #eee;
+}
+
+.results-table tr.correct {
+    background: #e8f5e9;
+}
+
+.results-table tr.incorrect {
+    background: #ffebee;
+}
+
+.result-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.result-badge.correct {
+    background: #4caf50;
+    color: white;
+}
+
+.result-badge.incorrect {
+    background: #f44336;
+    color: white;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+}
+
+.status-badge.pending {
+    background: #fff3e0;
+    color: #e65100;
+}
+
+.status-badge.correct {
+    background: #4caf50;
+    color: white;
+}
+
+.status-badge.incorrect {
+    background: #f44336;
+    color: white;
+}
+
+.result-red {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: linear-gradient(135deg, #e53935, #c62828);
+    color: white;
+    box-shadow: 0 2px 8px rgba(229, 57, 53, 0.4);
+}
+
+.result-black {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: linear-gradient(135deg, #424242, #212121);
+    color: white;
+    box-shadow: 0 2px 8px rgba(66, 66, 66, 0.4);
+}
+
+.result-pending {
+    color: #999;
+    font-size: 0.85rem;
+}
+
+.actual-goals {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: linear-gradient(135deg, #1976d2, #1565c0);
+    color: white;
+}
+
+.result-pending {
+    color: #999;
+    font-size: 0.85rem;
+}
+
+.history-section {
+    background: white;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.history-header h2 {
+    color: #333;
+    font-size: 1.5rem;
+    margin: 0;
+}
+
+.btn-update-results {
+    background: linear-gradient(135deg, #1565c0, #1976d2);
+    color: white;
+    border: none;
+    padding: 10px 25px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.3s;
+    box-shadow: 0 2px 8px rgba(21, 101, 192, 0.3);
+}
+
+.btn-update-results:hover:not(:disabled) {
+    background: linear-gradient(135deg, #1976d2, #2196f3);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(21, 101, 192, 0.4);
+}
+
+.btn-update-results:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.update-results-result {
+    margin-bottom: 20px;
+}
+
+.no-matches {
+    text-align: center;
+    padding: 40px;
+    background: #f5f5f5;
+    border-radius: 15px;
+    color: #666;
+}
+
+.data-source-warning {
+    background: #fff3cd;
+    color: #856404;
+    padding: 10px 20px;
+    border-radius: 8px;
+    margin-top: 10px;
+    font-size: 0.95rem;
+    border: 1px solid #ffc107;
+}
+
+.manual-input-section {
+    background: white;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.manual-input-section h3 {
+    color: #1565c0;
+    margin-bottom: 10px;
+}
+
+.manual-hint {
+    color: #666;
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+}
+
+.manual-form {
+    margin-bottom: 20px;
+}
+
+.form-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
+
+.form-row input {
+    flex: 1;
+    min-width: 120px;
+    padding: 10px 15px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 1rem;
+}
+
+.form-row input:focus {
+    outline: none;
+    border-color: #1565c0;
+}
+
+.btn-analyze {
+    background: linear-gradient(135deg, #1565c0, #1976d2);
+    color: white;
+    border: none;
+    padding: 12px 30px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.3s;
+}
+
+.btn-analyze:hover {
+    background: linear-gradient(135deg, #1976d2, #2196f3);
+}
+
+.manual-result {
+    margin-top: 20px;
+}
+
+.low-confidence-msg {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: 12px;
+    padding: 20px;
+    margin-top: 20px;
+    color: #856404;
+}
+
+.low-confidence-msg h4 {
+    margin-bottom: 10px;
+    color: #e65100;
+}
+
+.low-confidence-msg ul {
+    margin: 10px 0;
+    padding-left: 20px;
+}
+
+.low-confidence-msg li {
+    margin: 5px 0;
+}
+
+.high-confidence {
+    border: 2px solid #4caf50;
+    box-shadow: 0 0 20px rgba(76, 175, 80, 0.3);
+}
+
+.cached-tag {
+    display: inline-block;
+    background: #e3f2fd;
+    color: #1565c0;
+    padding: 5px 10px;
+    border-radius: 15px;
+    font-size: 0.85rem;
+    margin-bottom: 10px;
+}
+
+.data-import-section, .batch-analyze-section {
+    background: white;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.data-import-section h3, .batch-analyze-section h3 {
+    color: #1565c0;
+    margin-bottom: 10px;
+}
+
+.import-hint, .batch-hint {
+    color: #666;
+    font-size: 0.9rem;
+    margin-bottom: 15px;
+}
+
+.download-link {
+    color: #1565c0;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.download-link:hover {
+    text-decoration: underline;
+}
+
+.import-form {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.import-form input[type="file"] {
+    flex: 1;
+    min-width: 200px;
+}
+
+.btn-import {
+    background: linear-gradient(135deg, #43a047, #66bb6a);
+    color: white;
+    border: none;
+    padding: 12px 30px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.3s;
+}
+
+.btn-import:hover {
+    background: linear-gradient(135deg, #66bb6a, #81c784);
+}
+
+.btn-analyze-all {
+    background: linear-gradient(135deg, #e65100, #ff6d00);
+    color: white;
+    border: none;
+    padding: 15px 40px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1.1rem;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.btn-analyze-all:hover {
+    background: linear-gradient(135deg, #ff6d00, #ff9100);
+}
+
+.import-result, .batch-result {
+    margin-top: 20px;
+}
+
+.success-msg, .error-msg, .info-msg {
+    padding: 15px 20px;
+    border-radius: 10px;
+    margin-top: 15px;
+}
+
+.success-msg {
+    background: #e8f5e9;
+    border: 1px solid #4caf50;
+    color: #2e7d32;
+}
+
+.error-msg {
+    background: #ffebee;
+    border: 1px solid #f44336;
+    color: #c62828;
+}
+
+.info-msg {
+    background: #e3f2fd;
+    border: 1px solid #2196f3;
+    color: #1565c0;
+}
+
+.top-prediction-highlight {
+    background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+    border: 2px solid #4caf50;
+    border-radius: 15px;
+    padding: 20px;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.top-prediction-highlight h5 {
+    color: #2e7d32;
+    font-size: 1.2rem;
+    margin-bottom: 10px;
+}
+
+.top-prediction-highlight .prediction-value,
+.top-prediction-highlight .confidence-value {
+    font-size: 1.3rem;
+    margin: 10px 0;
+    color: #1b5e20;
+}
+
+.low-confidence-summary {
+    background: #fff3e0;
+    border: 2px solid #ff9800;
+    border-radius: 15px;
+    padding: 20px;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.low-confidence-summary h5 {
+    color: #e65100;
+    font-size: 1.1rem;
+    margin-bottom: 10px;
+}
+
+.batch-results-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+.batch-results-table th {
+    background: #f5f5f5;
+    padding: 10px;
+    text-align: left;
+    border-bottom: 2px solid #ddd;
+}
+
+.batch-results-table td {
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.batch-results-table tr.high {
+    background: #e8f5e9;
+}
+
+.batch-results-table tr.low {
+    background: #fff8e1;
+}
+
+.one-click-section {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border-radius: 15px;
+    padding: 30px;
+    margin-bottom: 30px;
+    box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+    color: white;
+}
+
+.one-click-section h3 {
+    color: white;
+    margin-bottom: 10px;
+    font-size: 1.5rem;
+}
+
+.one-click-hint {
+    color: rgba(255,255,255,0.9);
+    margin-bottom: 20px;
+    font-size: 1rem;
+}
+
+.btn-one-click {
+    background: linear-gradient(135deg, #f093fb, #f5576c);
+    color: white;
+    border: none;
+    padding: 18px 50px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-size: 1.2rem;
+    font-weight: 600;
+    transition: all 0.3s;
+    box-shadow: 0 5px 20px rgba(245, 87, 108, 0.4);
+}
+
+.btn-one-click:hover:not(:disabled) {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 30px rgba(245, 87, 108, 0.5);
+}
+
+.btn-one-click:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.one-click-result {
+    margin-top: 20px;
+}
+
+.top-pred-result {
+    background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+    border: 2px solid #4caf50;
+    border-radius: 15px;
+    padding: 20px;
+    margin: 15px 0;
+    text-align: center;
+    color: #1b5e20;
+}
+
+.top-pred-result h5 {
+    color: #2e7d32;
+    margin-bottom: 10px;
+}
+
+.btn-refresh {
+    background: linear-gradient(135deg, #43a047, #66bb6a);
+    color: white;
+    border: none;
+    padding: 12px 30px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 1rem;
+    margin-top: 15px;
+    transition: all 0.3s;
+}
+
+.btn-refresh:hover {
+    background: linear-gradient(135deg, #66bb6a, #81c784);
+}
+</style>
+{% endblock %}

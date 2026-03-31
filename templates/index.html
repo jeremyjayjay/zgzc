@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - 世界杯新闻博客{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <div class="container">
+        <h1><i class="fas fa-trophy"></i> 世界杯新闻博客</h1>
+        <p>最新世界杯资讯，精彩赛事报道</p>
+        
+        <form class="search-form" method="GET" action="{{ url_for('index') }}">
+            <div class="search-box">
+                <input type="text" name="keyword" placeholder="搜索新闻..." value="{{ keyword }}">
+                <button type="submit"><i class="fas fa-search"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="container">
+    <!-- 视频文案栏目 -->
+    {% if script_data %}
+    <section class="video-script-section" style="margin-bottom: 40px;">
+        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="color: #f39c12; font-size: 24px; margin: 0;">
+                <i class="fas fa-video"></i> 新闻文案
+            </h2>
+            <span style="color: #999; font-size: 14px;">
+                <i class="fas fa-clock"></i> 刷新时间：{{ script_data.update_time }}
+            </span>
+        </div>
+        <div class="script-preview-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
+            <div style="margin-bottom: 15px;">
+                <span style="background: rgba(255,255,255,0.2); padding: 5px 12px; border-radius: 20px; font-size: 12px;">
+                    <i class="fas fa-fire"></i> 今日爆款
+                </span>
+                <span style="background: rgba(255,255,255,0.2); padding: 5px 12px; border-radius: 20px; font-size: 12px; margin-left: 10px;">
+                    <i class="fas fa-clock"></i> 每日 18 点更新
+                </span>
+            </div>
+            <p style="font-size: 16px; line-height: 1.8; margin-bottom: 20px; opacity: 0.95;">
+                {{ script_data.script_preview }}
+            </p>
+            <a href="{{ url_for('video_script') }}" style="display: inline-block; background: white; color: #667eea; padding: 12px 30px; border-radius: 25px; text-decoration: none; font-weight: bold; transition: all 0.3s;">
+                <i class="fas fa-arrow-right"></i> 阅读全文
+            </a>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if categories %}
+    <div class="categories">
+        <a href="{{ url_for('index') }}" class="category-tag {% if not selected_category %}active{% endif %}">
+            全部
+        </a>
+        {% for cat in categories %}
+        <a href="{{ url_for('index', category=cat, keyword=keyword) }}" 
+           class="category-tag {% if selected_category == cat %}active{% endif %}">
+            {{ cat }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if news_list %}
+    <div class="news-grid">
+        {% for news in news_list %}
+        <article class="news-card">
+            <div class="news-image">
+                <img src="{{ news.image }}" alt="{{ news.title }}">
+                <span class="news-category">{{ news.category }}</span>
+            </div>
+            <div class="news-content">
+                <h2 class="news-title">
+                    <a href="{{ url_for('news_detail', news_id=news.id) }}">{{ news.title }}</a>
+                </h2>
+                <p class="news-summary">{{ news.summary }}</p>
+                <div class="news-meta">
+                    <span><i class="fas fa-calendar"></i> {{ news.date }}</span>
+                    <span><i class="fas fa-newspaper"></i> {{ news.source }}</span>
+                    <span class="popularity-badge"><i class="fas fa-fire"></i> {{ news.popularity | default(8000) }}</span>
+                </div>
+                <a href="{{ url_for('news_detail', news_id=news.id) }}" class="read-more">
+                    阅读全文 <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="no-results">
+        <i class="fas fa-search"></i>
+        <h3>没有找到相关新闻</h3>
+        <p>请尝试其他关键词或分类</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="refresh-status" id="refreshStatus">
+    <span id="refreshStatusText">每5分钟自动刷新</span>
+    <span id="lastRefreshTime"></span>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let newsRefreshInterval = null;
+
+function refreshNews() {
+    var statusText = document.getElementById('refreshStatusText');
+    if (statusText) {
+        statusText.textContent = '正在刷新...';
+    }
+
+    fetch('/api/news/refresh')
+        .then(r => r.json())
+        .then(data => {
+            if (data.success && data.news && data.news.length > 0) {
+                var html = '';
+                data.news.forEach(function(news) {
+                    html += '<article class="news-card">';
+                    html += '<div class="news-image">';
+                    html += '<img src="' + news.image + '" alt="' + news.title + '" onerror="this.src=\'https://picsum.photos/400/200?random=' + news.id + '\'">';
+                    html += '<span class="news-category">' + news.category + '</span>';
+                    html += '</div>';
+                    html += '<div class="news-content">';
+                    html += '<h2 class="news-title"><a href="/news/' + news.id + '">' + news.title + '</a></h2>';
+                    html += '<p class="news-summary">' + news.summary + '</p>';
+                    html += '<div class="news-meta">';
+                    html += '<span><i class="fas fa-calendar"></i> ' + news.date + '</span>';
+                    html += '<span><i class="fas fa-newspaper"></i> ' + news.source + '</span>';
+                    html += '<span class="popularity-badge"><i class="fas fa-fire"></i> ' + (news.popularity || 8000) + '</span>';
+                    html += '</div>';
+                    html += '<a href="/news/' + news.id + '" class="read-more">阅读全文 <i class="fas fa-arrow-right"></i></a>';
+                    html += '</div></article>';
+                });
+                var newsGrid = document.querySelector('.news-grid');
+                if (newsGrid) {
+                    newsGrid.innerHTML = html;
+                }
+            }
+            if (statusText) {
+                statusText.textContent = '每5分钟自动刷新';
+            }
+            var lastRefresh = document.getElementById('lastRefreshTime');
+            if (lastRefresh) {
+                lastRefresh.textContent = ' | 最后刷新: ' + new Date().toLocaleTimeString();
+            }
+        })
+        .catch(function(err) {
+            if (statusText) {
+                statusText.textContent = '刷新失败';
+            }
+        });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (newsRefreshInterval) {
+        clearInterval(newsRefreshInterval);
+    }
+    newsRefreshInterval = setInterval(refreshNews, 5 * 60 * 1000);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+
+{% block title %}{{ news.title }} - 世界杯新闻博客{% endblock %}
+
+{% block styles %}
+<style>
+    .article-content {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px 0;
+    }
+    
+    .article-content h2 {
+        color: #333;
+        margin: 20px 0 15px 0;
+        font-size: 20px;
+        line-height: 1.4;
+    }
+    
+    .article-content p {
+        color: #444;
+        line-height: 1.8;
+        margin: 12px 0;
+        font-size: 16px;
+        text-align: justify;
+    }
+    
+    .article-image {
+        margin: 25px 0;
+        text-align: center;
+    }
+    
+    .article-image img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    
+    .article-image p {
+        font-size: 14px;
+        color: #666;
+        margin-top: 10px;
+        font-style: italic;
+    }
+    
+    .translation-notice {
+        margin-top: 30px;
+        padding: 15px;
+        background: #f0f8ff;
+        border-left: 4px solid #4CAF50;
+        border-radius: 4px;
+    }
+    
+    .translation-notice p {
+        margin: 0;
+        color: #666;
+        font-size: 14px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <article class="news-detail">
+        <header class="news-header">
+            <span class="news-category-badge">{{ news.category }}</span>
+            <h1>{{ news.title }}</h1>
+            <div class="news-meta-detail">
+                <span><i class="fas fa-calendar"></i> {{ news.date }}</span>
+                <span><i class="fas fa-newspaper"></i> {{ news.source }}</span>
+            </div>
+        </header>
+        
+        <div class="news-featured-image">
+            <img src="{{ news.image }}" alt="{{ news.title }}">
+        </div>
+        
+        <div class="news-summary-box">
+            <p>{{ news.summary }}</p>
+        </div>
+        
+        <div class="news-body">
+            <div id="article-content-container">
+                {% if news.full_content %}
+                    <!-- 显示完整正文（包含翻译和配图） -->
+                    <div class="article-content">
+                        {{ news.full_content | safe }}
+                    </div>
+                    
+                    {% if news.full_content_fetched %}
+                    <div class="translation-notice" style="margin-top: 30px; padding: 15px; background: #f0f8ff; border-left: 4px solid #4CAF50; border-radius: 4px;">
+                        <p style="margin: 0; color: #666; font-size: 14px;">
+                            <i class="fas fa-language"></i> 本文已自动翻译并保留原文配图
+                        </p>
+                    </div>
+                    {% else %}
+                    <div class="translation-notice" style="margin-top: 30px; padding: 15px; background: #fff3cd; border-left: 4px solid #ffc107; border-radius: 4px;">
+                        <p style="margin: 0; color: #856404; font-size: 14px;">
+                            <i class="fas fa-exclamation-triangle"></i> 完整内容加载超时，显示为摘要。
+                            <a href="{{ news.original_link }}" target="_blank" style="color: #856404; text-decoration: underline;">查看原文 <i class="fas fa-external-link-alt"></i></a>
+                        </p>
+                    </div>
+                    {% endif %}
+                {% else %}
+                    <!-- 显示加载提示 -->
+                    <div class="article-content" id="loading-content">
+                        <div style="text-align: center; padding: 40px 20px; color: #666;">
+                            <i class="fas fa-spinner fa-spin" style="font-size: 40px; margin-bottom: 20px; color: #4CAF50;"></i>
+                            <p style="font-size: 16px;">正在加载完整内容，请稍候...</p>
+                            <p style="font-size: 14px; margin-top: 10px; color: #999;">这可能需要 10-30 秒时间</p>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="news-footer">
+            <div class="share-buttons">
+                <span>分享到：</span>
+                <a href="#" class="share-btn wechat"><i class="fab fa-weixin"></i></a>
+                <a href="#" class="share-btn weibo"><i class="fab fa-weibo"></i></a>
+                <a href="#" class="share-btn twitter"><i class="fab fa-twitter"></i></a>
+            </div>
+        </div>
+    </article>
+    
+    {% if related_news %}
+    <section class="related-news">
+        <h2><i class="fas fa-newspaper"></i> 相关新闻</h2>
+        <div class="related-grid">
+            {% for item in related_news %}
+            <a href="{{ url_for('news_detail', news_id=item.id) }}" class="related-item">
+                <img src="{{ item.image }}" alt="{{ item.title }}">
+                <h3>{{ item.title }}</h3>
+                <span class="related-date">{{ item.date }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+    
+    <div class="back-to-home">
+        <a href="{{ url_for('index') }}"><i class="fas fa-arrow-left"></i> 返回首页</a>
+    </div>
+</div>
+
+<script>
+// 异步加载完整内容
+(function() {
+    var newsId = {{ news.id }};
+    var hasFullContent = {{ 'true' if news.full_content else 'false' }};
+    var pollInterval = null;
+    var maxAttempts = 60;  // 最多轮询 60 次（60 秒）
+    var attempts = 0;
+    
+    function loadFullContent() {
+        if (hasFullContent) {
+            console.log('已有完整内容，不需要加载');
+            return;
+        }
+        
+        fetch('/api/news/' + newsId + '/full-content')
+            .then(response => response.json())
+            .then(data => {
+                attempts++;
+                console.log('轮询结果:', data.status, '尝试次数:', attempts);
+                
+                if (data.status === 'success' && data.content) {
+                    // 加载成功
+                    updateContent(data.content, true);
+                    stopPolling();
+                } else if (data.status === 'failed') {
+                    // 加载失败
+                    updateContent(null, false, data.message);
+                    stopPolling();
+                } else if (data.status === 'complete') {
+                    // 已完成（直接返回内容）
+                    if (data.content) {
+                        updateContent(data.content, true);
+                    }
+                    stopPolling();
+                } else if (data.status === 'loading') {
+                    // 还在加载中，继续轮询
+                    if (attempts >= maxAttempts) {
+                        // 超过最大尝试次数
+                        updateContent(null, false, '加载超时，请查看原文');
+                        stopPolling();
+                    }
+                    // 继续轮询
+                }
+            })
+            .catch(error => {
+                console.error('加载失败:', error);
+                attempts++;
+                if (attempts >= maxAttempts) {
+                    updateContent(null, false, '加载失败，请查看原文');
+                    stopPolling();
+                }
+            });
+    }
+    
+    function updateContent(content, success, errorMessage) {
+        var container = document.getElementById('article-content-container');
+        if (!container) return;
+        
+        if (success && content) {
+            container.innerHTML = '<div class="article-content">' + content + '</div>' +
+                '<div class="translation-notice" style="margin-top: 30px; padding: 15px; background: #f0f8ff; border-left: 4px solid #4CAF50; border-radius: 4px;">' +
+                '<p style="margin: 0; color: #666; font-size: 14px;"><i class="fas fa-language"></i> 本文已自动翻译并保留原文配图</p>' +
+                '</div>';
+            console.log('内容加载成功');
+        } else {
+            var msg = errorMessage || '完整内容加载失败';
+            container.innerHTML = '<div class="article-content">' +
+                '<div style="text-align: center; padding: 40px 20px; color: #856404; background: #fff3cd; border-radius: 8px;">' +
+                '<i class="fas fa-exclamation-triangle" style="font-size: 40px; margin-bottom: 15px;"></i>' +
+                '<p style="font-size: 16px;">' + msg + '</p>' +
+                '<p style="font-size: 14px; margin-top: 15px;">' +
+                '<a href="{{ news.original_link }}" target="_blank" style="color: #856404; text-decoration: underline;">查看原文 <i class="fas fa-external-link-alt"></i></a>' +
+                '</p>' +
+                '</div>' +
+                '</div>';
+            console.log('内容加载失败:', msg);
+        }
+    }
+    
+    function stopPolling() {
+        if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            console.log('停止轮询');
+        }
+    }
+    
+    function startPolling() {
+        console.log('开始轮询加载内容...');
+        // 立即加载一次
+        loadFullContent();
+        // 每 1 秒轮询一次
+        pollInterval = setInterval(loadFullContent, 1000);
+    }
+    
+    // 页面加载完成后开始轮询
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startPolling);
+    } else {
+        startPolling();
+    }
+})();
+</script>
+{% endblock %}

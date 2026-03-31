@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Excel files
+*.xlsx
+*.xls
+
+# JSON files (generated data)
+*.json
+
+# Database files
+*.db
+
+# Log files
+*.log
+
+# Environment variables
+.env
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Temporary files
+tmp/
+temp/
+
+# Virtual environment
+venv/
+env/
+
+# Build files
+build/
+dist/
+*.egg-info/
+
+# Test files
+.pytest_cache/
+
+# Coverage files
+coverage/
+
+# Documentation
+*.md
